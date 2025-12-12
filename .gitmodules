@@ -1,0 +1,9 @@
+[submodule "frontend"]
+	path = frontend
+	url = https://github.com/Refacto-SE/dost-vi-dss-frontend.git
+[submodule "backend"]
+	path = backend
+	url = https://github.com/Refacto-SE/dost-vi-dss-backend.git
+[submodule "ml-service"]
+	path = ml-service
+	url = https://github.com/Refacto-SE/dost-vi-dss-ml-service.git
