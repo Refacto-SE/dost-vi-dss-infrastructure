@@ -22,9 +22,6 @@ make clone
 
 # Setup development environment
 make setup
-
-# Start development
-make dev
 ```
 
 ### Daily Development
