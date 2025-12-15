@@ -98,9 +98,7 @@ Set these in GitHub repository settings:
 ├── frontend/               # Next.js submodule
 ├── backend/                # NestJS submodule
 ├── ml-service/             # FastAPI submodule
-├── docker-compose.yml      # Base configuration
-├── docker-compose.dev.yml  # Development overrides
-├── docker-compose.prod.yml # Production overrides
+├── docker-compose.yml      # Docker compose configuration
 ├── Makefile               # Helpful commands
 └── README.md
 ```
