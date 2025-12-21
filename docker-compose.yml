@@ -3,12 +3,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      # args:
-      #   - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
     container_name: frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://backend:4000
     depends_on:
       - backend
     networks:
@@ -22,11 +22,17 @@ services:
     restart: unless-stopped
     ports:
       - "${BACKEND_PORT:-4000}:4000"
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:${DB_PORT}/${DB_NAME}
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4000
     depends_on:
-      # db:
-      #   condition: service_healthy
+      db:
+        condition: service_healthy
       ml-service:
         condition: service_started
+    working_dir: /app
+    command: sh -c "npx prisma migrate deploy && ls -la dist/generated/prisma/ && ls -la dist/generated/prisma/internal/ && node dist/main.js"
     networks:
       - app-network
 
@@ -38,36 +44,31 @@ services:
     restart: unless-stopped
     ports:
       - "${ML_SERVICE_PORT:-8000}:8000"
-    volumes:
-      - ml-models:/models
     networks:
       - app-network
 
-  # db:
-  #   image: postgres:15-alpine
-  #   container_name: postgres-db
-  #   restart: unless-stopped
-  #   ports:
-  #     - "${DB_PORT:-5432}:5432"
-  #   environment:
-  #     - POSTGRES_DB=${DB_NAME}
-  #     - POSTGRES_USER=${DB_USER}
-  #     - POSTGRES_PASSWORD=${DB_PASSWORD}
-  #   volumes:
-  #     - postgres-data:/var/lib/postgresql/data
-  #     - ./init-scripts:/docker-entrypoint-initdb.d
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
-  #   networks:
-  #     - app-network
+  db:
+    image: postgres:16-alpine
+    container_name: postgres-db
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
 
 volumes:
   postgres-data:
-    driver: local
-  ml-models:
     driver: local
 
 networks:
