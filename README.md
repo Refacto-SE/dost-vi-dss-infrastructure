@@ -7,7 +7,7 @@ Infrastructure and orchestration repo for DOST VI DSS project. Manages Docker Co
 - **Frontend**: Next.js (Port 3000)
 - **Backend**: NestJS (Port 4000)
 - **ML Service**: FastAPI (Port 8000)
-- **Database**: PostgreSQL 15 (Port 5432)
+- **Database**: PostgreSQL 16 (Port 5432)
 
 ## Quick Start
 

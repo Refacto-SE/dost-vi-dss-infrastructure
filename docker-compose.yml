@@ -7,8 +7,6 @@ services:
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://backend:4000
     depends_on:
       - backend
     networks:
@@ -26,13 +24,14 @@ services:
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:${DB_PORT}/${DB_NAME}
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 4000
+      JWT_SECRET: ${JWT_SECRET}
     depends_on:
       db:
         condition: service_healthy
       ml-service:
         condition: service_started
     working_dir: /app
-    command: sh -c "npx prisma migrate deploy && ls -la dist/generated/prisma/ && ls -la dist/generated/prisma/internal/ && node dist/main.js"
+    command: sh -c "npx prisma migrate deploy && node dist/main.js"
     networks:
       - app-network
 
