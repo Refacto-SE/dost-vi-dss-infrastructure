@@ -18,13 +18,6 @@ setup:
 	git submodule update --init --recursive
 	@echo "Setup complete! Edit .env then run: make dev"
 
-dev:
-	docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
-
-prod:
-	docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-	@echo "Production started. View logs: make logs"
-
 start:
 	docker-compose up -d
 
