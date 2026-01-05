@@ -43,6 +43,8 @@ services:
     restart: unless-stopped
     ports:
       - "${ML_SERVICE_PORT:-8000}:8000"
+    environment:
+      ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
     networks:
       - app-network
 
