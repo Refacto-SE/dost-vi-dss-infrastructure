@@ -343,10 +343,9 @@ This infrastructure repository orchestrates all services but does not have its o
 
 **Branching Strategy:**
 
-- `staged` → Integration and testing branch
+- `staging` → Integration and testing branch
 - `main` → Production-ready configuration
 
-### Deployment Process
 
 ### Deployment Process
 
@@ -355,7 +354,7 @@ This infrastructure repository orchestrates all services but does not have its o
 1. **Clone the repository**
 
    ```bash
-   git clone --recurse-submodules https://github.com/yourorg/dost-vi-dss-infrastructure.git
+   git clone --recurse-submodules https://github.com/Refacto-SE/dost-vi-dss-infrastructure.git
    cd dost-vi-dss-infrastructure
    ```
 
