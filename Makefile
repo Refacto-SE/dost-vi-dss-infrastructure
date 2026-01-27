@@ -75,7 +75,7 @@ rebuild:
 	@echo "Rebuilding all Docker images (pulling latest base layers)..."
 	@docker-compose build --pull
 	@echo "Recreating containers with rebuilt images..."
-	@docker-compose up -d --build
+	@docker-compose up -d
 	@echo "✓ Rebuild complete"
 
 logs:
