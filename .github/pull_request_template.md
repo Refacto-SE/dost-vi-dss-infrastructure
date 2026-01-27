@@ -1,28 +1,29 @@
-## 📜 What does this pull request do?
-Provide a clear, concise summary of the changes using bullet points.
+## 📜 What changed?
+Brief description of the changes.
 
 - 
 
-## ⚙️ Type of Change
-Select the type that best describes this PR.
+## 🔧 Type of Change
+- [ ] 🔄 Submodule update (service version bump)
+- [ ] 🐳 Docker Compose changes
+- [ ] ⚙️ Environment/configuration changes
+- [ ] 📚 Documentation update
+- [ ] 🔧 Deployment configuration
+- [ ] 🧹 Maintenance/cleanup
 
-- [ ] ✨ **Feature**: New functionality or user-facing addition.
-- [ ] 🐛 **Fix**: A bug fix or correction to existing behavior.
-- [ ] 🔨 **Refactor**: Code restructuring, performance improvement, or cleanup (no change in behavior).
-- [ ] 📚 **Docs**: Documentation changes (README, comments, etc.).
-- [ ] 🧹 **Chore**: Tooling, build system, or library dependency updates.
+## ⚠️ Breaking Changes?
+Does this require manual steps during deployment?
 
-## 🖼️ Screenshots / Video
-Please attach any relevant screenshots or a short video demonstrating the functionality, especially for UI changes.
+- [ ] No manual intervention needed
+- [ ] Yes (describe below):
 
-## ⚠️ Concerns / Known Issues
-List any limitations, areas that need special attention during review, or dependencies on other PRs or systems.
+**Required steps:**
+1. 
+2. 
 
-## ✅ Checklist 
-Please ensure all necessary steps have been completed before requesting a review.
-
-- [ ] I have performed a self-review of my code.
-- [ ] I have checked for mobile responsiveness (if applicable).
-- [ ] I have tested my changes thoroughly against the acceptance criteria.
-- [ ] My code follows the established style guide (e.g., passes linting/Prettier).
-- [ ] I have updated any relevant documentation (e.g., README or inline comments).
+## ✅ Checklist
+- [ ] Tested locally (`make clean && make start`)
+- [ ] All services start without errors
+- [ ] Updated .env.example (if needed)
+- [ ] Updated README (if needed)
+- [ ] No secrets committed
