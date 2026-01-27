@@ -1,4 +1,4 @@
-.PHONY: help setup start stop down restart logs ps update build clean
+.PHONY: help setup start stop down restart logs ps update build rebuild clean
 
 help:
 	@echo "==================================================="
@@ -14,6 +14,7 @@ help:
 	@echo "  make down     - Stop and remove containers"
 	@echo "  make restart  - Restart all services"
 	@echo "  make build    - Build all Docker images"
+	@echo "  make rebuild  - Update submodules, rebuild images, recreate containers"
 	@echo ""
 	@echo "Monitoring & Logs:"
 	@echo "  make logs     - Show logs from all services (follow mode)"
@@ -67,6 +68,15 @@ build:
 	@echo "Building all Docker images..."
 	@docker-compose build
 	@echo "✓ Build complete"
+
+rebuild:
+	@echo "Updating submodules to latest remotes..."
+	@$(MAKE) update
+	@echo "Rebuilding all Docker images (pulling latest base layers)..."
+	@docker-compose build --pull
+	@echo "Recreating containers with rebuilt images..."
+	@docker-compose up -d --build
+	@echo "✓ Rebuild complete"
 
 logs:
 	@echo "Showing logs (Ctrl+C to exit)..."

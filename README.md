@@ -12,7 +12,7 @@ This repository serves as the central orchestration layer for the Decision Suppo
 - Manages service integration and networking
 - Integrates frontend, backend, and ML service as Git submodules
 - Handles environment-specific configurations
-- Provides deployment automation via CI/CD
+- Coordinates deployment across services
 
 **Key Features:**
 
@@ -20,7 +20,6 @@ This repository serves as the central orchestration layer for the Decision Suppo
 - Environment-based configuration
 - Git submodule management
 - Make-based workflow commands
-- CI/CD deployment pipelines
 
 ---
 
@@ -149,7 +148,6 @@ ML_SERVICE_AUTH_KEY=your_ml_auth_key   # Internal authentication key
    ```
 
    This will:
-
    - Create `.env` from `.env.example`
    - Initialize all Git submodules
    - Prepare the environment
@@ -199,18 +197,19 @@ Run `make help` to see all available commands.
 
 ### Core Commands
 
-| Command        | Description                                      |
-| -------------- | ------------------------------------------------ |
-| `make setup`   | First-time setup (creates .env, init submodules) |
-| `make start`   | Start all services in detached mode              |
-| `make stop`    | Stop all running services                        |
-| `make down`    | Stop and remove containers                       |
-| `make restart` | Restart all services                             |
-| `make logs`    | View logs from all services (follow mode)        |
-| `make ps`      | Show status of all containers                    |
-| `make build`   | Build all Docker images                          |
-| `make update`  | Update all submodules to latest                  |
-| `make clean`   | Stop and remove containers with volumes          |
+| Command        | Description                                            |
+| -------------- | ------------------------------------------------------ |
+| `make setup`   | First-time setup (creates .env, init submodules)       |
+| `make start`   | Start all services in detached mode                    |
+| `make stop`    | Stop all running services                              |
+| `make down`    | Stop and remove containers                             |
+| `make restart` | Restart all services                                   |
+| `make logs`    | View logs from all services (follow mode)              |
+| `make ps`      | Show status of all containers                          |
+| `make build`   | Build all Docker images                                |
+| `make rebuild` | Update submodules, rebuild images, recreate containers |
+| `make update`  | Update all submodules to latest                        |
+| `make clean`   | Stop and remove containers with volumes                |
 
 ### Usage Examples
 
@@ -227,6 +226,9 @@ make logs
 # Update submodules and restart
 make update
 make restart
+
+# Full rebuild with latest submodules and base images
+make rebuild
 
 # Clean everything and start fresh
 make clean
@@ -409,23 +411,6 @@ When service repositories are updated:
    make restart
    ```
 
-### Future CI/CD Considerations
-
-Currently, each service repository has its own CI/CD pipeline:
-
-- **Frontend**: Builds and tests on every push
-- **Backend**: Runs tests, linting, and Docker builds
-- **ML Service**: Validates code quality and builds
-
-**Potential infrastructure CI/CD additions:**
-
-- Automated deployment on submodule updates
-- Infrastructure validation tests
-- Multi-environment deployment automation
-- Health check verification after deployment
-
-These can be added as the project evolves and deployment needs grow.
-
 ---
 
 ## 🔧 Troubleshooting
@@ -504,7 +489,6 @@ make start
 ```
 
 ---
-
 
 ## 🤝 Contributing
 
