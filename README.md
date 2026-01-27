@@ -101,8 +101,10 @@ FRONTEND_PORT=3000                     # Port for Next.js frontend
 
 # Backend Configuration
 BACKEND_PORT=4000                      # Port for NestJS backend
-JWT_SECRET=your_jwt_secret_here        # JWT secret (min 32 characters)
-JWT_REFRESH_SECRET=your_refresh_secret # JWT refresh secret (min 32 characters)
+JWT_ACCESS_SECRET=your_jwt_access_secret_key
+JWT_REFRESH_SECRET=your_jwt_refresh_secret_key
+API_URL=http://localhost:4000
+CORS_ORIGIN=http://localhost:3000
 
 # Database Configuration
 DB_PORT=5432                           # PostgreSQL port
