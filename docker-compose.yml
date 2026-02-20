@@ -31,6 +31,11 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       API_URL: ${API_URL}
       CORS_ORIGIN: ${CORS_ORIGIN}
+      ML_SERVICE_URL: ${ML_SERVICE_URL}
+      ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
+
+    volumes:
+      - backend-uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -76,6 +81,8 @@ services:
 
 volumes:
   postgres-data:
+    driver: local
+  backend-uploads:
     driver: local
 
 networks:
