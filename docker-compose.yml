@@ -74,6 +74,8 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN}
       ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8000}
       ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
+      USER_EMAIL: ${USER_EMAIL}
+      GOOGLE_APP_PASSWORD: ${GOOGLE_APP_PASSWORD}
     volumes:
       - backend-uploads:/app/uploads
     depends_on:
