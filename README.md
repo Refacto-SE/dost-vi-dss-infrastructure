@@ -123,8 +123,13 @@ CORS_ORIGIN=http://localhost:3000  # ⚠️ CHANGE for prod
 # ── Database ──────────────────────────────────────────────────────
 DB_PASSWORD=...                # ⚠️ CHANGE — openssl rand -base64 32
 
-# ── ML Service ────────────────────────────────────────────────────
 ML_SERVICE_AUTH_KEY=...        # ⚠️ CHANGE — openssl rand -hex 64
+
+# ── Initial Admin Bootstrap ───────────────────────────────────────
+INIT_ADMIN_EMAIL=...           # ⚠️ CHANGE — account will be created on start
+INIT_ADMIN_NAME=Admin User
+INIT_ADMIN_OFFICE=DOST Region VI
+INIT_ADMIN_POSITION=System Administrator
 
 # ── Ollama ────────────────────────────────────────────────────────
 # Prod: keep as-is (points to containerized Ollama)

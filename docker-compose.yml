@@ -76,6 +76,10 @@ services:
       ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
       USER_EMAIL: ${USER_EMAIL}
       GOOGLE_APP_PASSWORD: ${GOOGLE_APP_PASSWORD}
+      INIT_ADMIN_EMAIL: ${INIT_ADMIN_EMAIL}
+      INIT_ADMIN_NAME: ${INIT_ADMIN_NAME}
+      INIT_ADMIN_OFFICE: ${INIT_ADMIN_OFFICE}
+      INIT_ADMIN_POSITION: ${INIT_ADMIN_POSITION}
     volumes:
       - backend-uploads:/app/uploads
     depends_on:
