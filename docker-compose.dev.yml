@@ -1,0 +1,55 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — Development Overlay
+#
+# Overrides for local development on macOS or Windows.
+#
+# KEY DIFFERENCE FROM PRODUCTION:
+#   Ollama runs NATIVELY on the host machine — NOT as a container.
+#   This lets the host GPU (Apple Neural Engine / NVIDIA / AMD) do inference,
+#   which is significantly faster than CPU-only Docker inference.
+#
+# ── Prerequisites ────────────────────────────────────────────────────────────
+#   1. Install Ollama natively:
+#        macOS:   brew install ollama
+#        Windows: Download & run installer from https://ollama.com
+#
+#   2. Start the Ollama daemon:
+#        macOS:   ollama serve (or launch via Menu Bar app)
+#        Windows: Launch the Ollama application from the Start Menu
+#
+#   3. Pull the model (one-time, ~8GB download):
+#        ollama pull gemma4:e4b
+#
+#   4. Then start the dev stack:
+#        make dev
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+services:
+  frontend:
+    environment:
+      NODE_ENV: development
+
+  backend:
+    environment:
+      NODE_ENV: development
+
+  ml-service:
+    environment:
+      # Point to native Ollama running on the host Mac/Windows.
+      # host.docker.internal → host machine IP (Docker Desktop for Mac/Windows).
+      # Note: On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]`
+      # to this service if you use this overlay on a Linux dev machine.
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DEBUG: "True"
+      LOG_LEVEL: DEBUG
+    ports:
+      # Exposed in dev so you can call the ML service directly from the host.
+      # Useful for testing endpoints at http://localhost:8000/docs (Swagger UI).
+      - "${ML_SERVICE_PORT:-8000}:8000"
+
+  db:
+    ports:
+      # Exposed in dev so GUI clients can connect directly:
+      #   Host: localhost  Port: 5432  DB: dost_dss_prod  User: dss_user
+      - "${DB_PORT:-5432}:5432"
