@@ -1,19 +1,59 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — Base Docker Compose
+#
+# Defines ALL shared services (frontend, backend, ml-service, db).
+# Ollama is NOT here — it lives in the environment-specific overlay.
+#
+# Do NOT use this file directly. Always combine with an overlay:
+#
+#   Development (native Ollama on host Mac/Windows):
+#     docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+#   Production CPU-only (all services containerized):
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+#   Production GPU-enabled (client server with NVIDIA GPU):
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.gpu.yml up -d
+#
+# Use the Makefile shortcuts instead of typing these manually:
+#   make dev           → development
+#   make start         → production (CPU)
+#   make start-server  → production (GPU)
+# ─────────────────────────────────────────────────────────────────────────────
+
 services:
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     container_name: frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:3000 || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - app-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   backend:
     build:
@@ -24,27 +64,42 @@ services:
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     environment:
-      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:${DB_PORT}/${DB_NAME}
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:${DB_PORT:-5432}/${DB_NAME}
+      DIRECT_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:${DB_PORT:-5432}/${DB_NAME}
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 4000
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       API_URL: ${API_URL}
       CORS_ORIGIN: ${CORS_ORIGIN}
-      ML_SERVICE_URL: ${ML_SERVICE_URL}
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8000}
       ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
-
     volumes:
       - backend-uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
       ml-service:
-        condition: service_started
+        condition: service_healthy
     working_dir: /app
     command: sh -c "npx prisma migrate deploy && node dist/main.js"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:4000/api/v1/health || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     networks:
       - app-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   ml-service:
     build:
@@ -52,19 +107,48 @@ services:
       dockerfile: Dockerfile
     container_name: ml-service
     restart: unless-stopped
-    ports:
-      - "${ML_SERVICE_PORT:-8000}:8000"
     environment:
+      APP_NAME: ${APP_NAME:-DOST VI DSS ML Service}
+      APP_VERSION: ${APP_VERSION:-0.2.1}
+      DEBUG: ${DEBUG:-False}
       ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-50}
+      MODEL_PATH: ${MODEL_PATH:-trained_models/}
+      ENABLE_BERT: ${ENABLE_BERT:-True}
+      BERT_MODEL_NAME: ${BERT_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}
+      BERT_BATCH_SIZE: ${BERT_BATCH_SIZE:-32}
+      BERT_DEVICE: ${BERT_DEVICE:-cpu}
+      ENABLE_SPACY: ${ENABLE_SPACY:-False}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e4b}
+      OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-300.0}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     networks:
       - app-network
+    volumes:
+      - ./ml-service/trained_models:/app/trained_models
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   db:
     image: postgres:16-alpine
     container_name: postgres-db
     restart: unless-stopped
-    ports:
-      - "${DB_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
@@ -78,6 +162,11 @@ services:
       retries: 5
     networks:
       - app-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres-data:
