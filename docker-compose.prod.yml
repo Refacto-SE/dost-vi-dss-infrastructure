@@ -1,0 +1,85 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — Production Overlay
+#
+# Adds the containerized Ollama LLM service to the base stack.
+# This file is used for ALL production / server deployments.
+#
+# Usage (always combine with docker-compose.yml):
+#
+#   CPU-only (make start):
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+#   GPU-enabled (make start-server) — requires NVIDIA Container Toolkit:
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.gpu.yml up -d
+#
+# On first startup, `ollama-init` automatically pulls the model configured in
+# OLLAMA_MODEL and stores it in the persistent `ollama-data` volume.
+# Subsequent startups skip the pull if the model already exists.
+#
+# To change models later:
+#   1. Update OLLAMA_MODEL in .env
+#   2. Run: make ollama-pull
+#   3. Run: docker compose restart ml-service
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  ollama:
+    # Pin this to a specific version tag for reproducible production deployments.
+    # Find tags at: https://hub.docker.com/r/ollama/ollama/tags
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    networks:
+      - app-network
+    volumes:
+      - ollama-data:/root/.ollama
+    # GPU passthrough is added by docker-compose.gpu.yml when using make start-server.
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  ollama-init:
+    # One-shot bootstrap container — pulls the configured model on first boot.
+    # Reuses the same image layer as `ollama` (no extra download).
+    # Exits once the pull completes; never restarts.
+    image: ollama/ollama:latest
+    container_name: ollama-init
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_started
+    entrypoint:
+      - /bin/sh
+      - -c
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e4b}
+    command:
+      - |
+        echo "Waiting for Ollama API to be ready..."
+        until ollama list >/dev/null 2>&1; do
+          sleep 2
+        done
+        echo "Pulling model: $OLLAMA_MODEL (this may take several minutes on first run)"
+        ollama pull "$OLLAMA_MODEL"
+        echo "Model ready."
+    networks:
+      - app-network
+
+  # Override: ml-service must wait for the model to be pulled before starting.
+  ml-service:
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+
+volumes:
+  ollama-data:
+    driver: local
+
+networks:
+  app-network:
+    driver: bridge

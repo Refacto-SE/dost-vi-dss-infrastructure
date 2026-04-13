@@ -1,0 +1,33 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — GPU Override
+#
+# Enables NVIDIA GPU passthrough for the Ollama container.
+# Layered on top of docker-compose.prod.yml — used only on the client server.
+#
+# ── Server Prerequisites ──────────────────────────────────────────────────────
+#   1. NVIDIA drivers installed and working
+#   2. NVIDIA Container Toolkit installed:
+#        sudo apt-get install -y nvidia-container-toolkit
+#   3. Docker runtime configured for NVIDIA:
+#        sudo nvidia-ctk runtime configure --runtime=docker
+#        sudo systemctl restart docker
+#   4. Verify GPU access works in Docker:
+#        docker run --gpus all ubuntu nvidia-smi
+#
+# ── Usage ────────────────────────────────────────────────────────────────────
+#   Recommended (via Makefile):
+#     make start-server
+#
+#   Manual:
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.gpu.yml up -d
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

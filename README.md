@@ -1,44 +1,49 @@
-# DOST VI Decision Support System - Infrastructure
+# DOST VI Decision Support System — Infrastructure
 
 ---
 
 ## 📖 Overview
 
-This repository serves as the central orchestration layer for the Decision Support System, integrating all services through Docker Compose and managing deployment configurations.
+Central orchestration layer for the DOST VI Decision Support System. Manages all services through Docker Compose using a layered compose file strategy that supports both local Mac/Windows development and self-hosted production deployment.
 
 **Repository Purpose:**
-
-- Orchestrates multi-service Docker Compose setup
-- Manages service integration and networking
+- Orchestrates a multi-service Docker Compose stack
+- Manages local development vs. production deployment profiles
 - Integrates frontend, backend, and ML service as Git submodules
 - Handles environment-specific configurations
-- Coordinates deployment across services
 
 **Key Features:**
-
-- Automated service orchestration
-- Environment-based configuration
-- Git submodule management
-- Make-based workflow commands
+- Layered Docker Compose design (base + environment overlay)
+- Native Ollama on Mac/Windows for fast local LLM inference
+- Fully containerized Ollama for production server deployment
+- GPU passthrough support via NVIDIA Container Toolkit
+- Make-based workflow commands for both dev and prod
 
 ---
 
 ## 🏗️ System Architecture
 
-The Decision Support System consists of four main components:
-
-| Service        | Technology | Port | Purpose                               |
-| -------------- | ---------- | ---- | ------------------------------------- |
-| **Frontend**   | Next.js    | 3000 | User interface and client application |
-| **Backend**    | NestJS     | 4000 | REST API and business logic           |
-| **ML Service** | FastAPI    | 8000 | Machine learning inference            |
-| **Database**   | PostgreSQL | 5432 | Data persistence                      |
+| Service        | Technology | Purpose                                          |
+| -------------- | ---------- | ------------------------------------------------ |
+| **Frontend**   | Next.js    | User interface and client application            |
+| **Backend**    | NestJS     | REST API and business logic                      |
+| **ML Service** | FastAPI    | Machine learning inference + LLM orchestration  |
+| **Database**   | PostgreSQL | Data persistence                                 |
+| **Ollama**     | Ollama     | Local LLM runtime (prod only — see dev notes)   |
 
 **Service Communication:**
+```
+Browser → Frontend (Next.js) → Backend (NestJS) → Database (PostgreSQL)
+                                      ↓
+                              ML Service (FastAPI)
+                                      ↓
+                              Ollama  (LLM inference)
+```
 
-- Frontend → Backend (REST API)
-- Backend → ML Service (Internal REST API)
-- Backend → Database (Prisma ORM)
+**Internal ports** (not exposed to host in production):
+- `db` — accessed only by backend via Docker network
+- `ml-service` — accessed only by backend via Docker network
+- `ollama` — accessed only by ml-service via Docker network
 
 ---
 
@@ -46,495 +51,453 @@ The Decision Support System consists of four main components:
 
 ```
 .
-├── frontend/               # Next.js application (submodule)
-├── backend/                # NestJS API service (submodule)
-├── ml-service/             # FastAPI ML service (submodule)
-├── docker-compose.yml      # Docker Compose configuration
-├── Makefile                # Helpful automation commands
-├── .env.example            # Environment variable template
+├── frontend/                 # Next.js application (git submodule)
+├── backend/                  # NestJS API service (git submodule)
+├── ml-service/               # FastAPI ML service (git submodule)
+│
+├── docker-compose.yml        # Base: shared services (no Ollama)
+├── docker-compose.dev.yml    # Dev overlay: native Ollama on Mac/Windows host
+├── docker-compose.prod.yml   # Prod overlay: containerized Ollama
+├── docker-compose.gpu.yml    # GPU overlay: NVIDIA passthrough for Ollama
+│
+├── Makefile                  # Workflow shortcuts
+├── .env.example              # Environment variable template
 ├── .gitignore
 ├── .gitmodules
 └── README.md
 ```
 
-**Submodules:**
+**Compose File Strategy:**
 
-- Each service repository is managed as a Git submodule
-- Submodules allow independent development while maintaining integration
-- Updates to submodules are tracked in this repository
+Each environment is a combination of the base file + one overlay:
+
+| Environment | Compose Files Used |
+| ----------- | ------------------ |
+| macOS / Windows dev | `docker-compose.yml` + `docker-compose.dev.yml` |
+| Prod CPU          | `docker-compose.yml` + `docker-compose.prod.yml` |
+| Prod GPU          | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.gpu.yml` |
 
 ---
 
 ## 📋 Prerequisites
 
-Before setting up the infrastructure, ensure you have:
+### All Environments
+- **Docker Desktop** (Mac/Windows) or **Docker Engine + Docker Compose plugin** (Linux)
+- **Git** 2.x or higher
+- **Make** (optional but strongly recommended)
 
-- **Docker**: 20.x or higher
-- **Docker Compose**: 2.x or higher
-- **Git**: 2.x or higher
-- **Make**: For using Makefile commands (optional but recommended)
+### Development (Mac/Windows)
+- **Ollama** installed natively:
+  - macOS: `brew install ollama`
+  - Windows: Download installer from [ollama.com](https://ollama.com)
+
+### Production (client server)
+- **Docker Engine** 20.x or higher
+- **Docker Compose** plugin 2.x or higher
+- **NVIDIA drivers** + **NVIDIA Container Toolkit** (for GPU-accelerated Ollama)
 
 ---
 
 ## ⚙️ Environment Variables
 
-This repository uses environment variables for configuration management.
+### Setup
 
-### Setting Up Environment Variables
-
-1. **Copy the template**
-
-   ```bash
-   cp .env.example .env
-   ```
-
-2. **Edit `.env` with your values**
-
-### Environment Variable Reference
-
-```env
-# Node Environment
-NODE_ENV=production                    # Environment: development, production
-
-# Frontend Configuration
-FRONTEND_PORT=3000                     # Port for Next.js frontend
-
-# Backend Configuration
-BACKEND_PORT=4000                      # Port for NestJS backend
-JWT_ACCESS_SECRET=your_jwt_access_secret_key
-JWT_REFRESH_SECRET=your_jwt_refresh_secret_key
-API_URL=http://localhost:4000
-CORS_ORIGIN=http://localhost:3000
-
-# Database Configuration
-DB_PORT=5432                           # PostgreSQL port
-DB_NAME=dost_dss_prod                  # Database name
-DB_USER=dss_user                       # Database user
-DB_PASSWORD=your_secure_password_here  # Database password (use strong password)
-
-# ML Service Configuration
-ML_SERVICE_PORT=8000                   # Port for FastAPI ML service
-ML_SERVICE_AUTH_KEY=your_ml_auth_key   # Internal authentication key
+```bash
+cp .env.example .env
+# Edit .env — fill in every variable marked with ⚠️ CHANGE
 ```
 
-### Security Best Practices
+### Reference
 
-> ⚠️ **CRITICAL:** Never commit `.env` files to version control  
-> ⚠️ Use strong, randomly generated secrets for production  
-> ⚠️ Rotate secrets regularly  
-> ⚠️ Use different secrets for each environment
+```env
+# ── Frontend ──────────────────────────────────────────────────────
+# ⚠️ CHANGE for prod: set to actual server domain
+NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1   # baked into bundle at build time
+
+# ── Backend ───────────────────────────────────────────────────────
+JWT_ACCESS_SECRET=...          # ⚠️ CHANGE — openssl rand -hex 64
+JWT_REFRESH_SECRET=...         # ⚠️ CHANGE — openssl rand -hex 64
+API_URL=http://localhost:4000  # ⚠️ CHANGE for prod
+CORS_ORIGIN=http://localhost:3000  # ⚠️ CHANGE for prod
+
+# ── Database ──────────────────────────────────────────────────────
+DB_PASSWORD=...                # ⚠️ CHANGE — openssl rand -base64 32
+
+ML_SERVICE_AUTH_KEY=...        # ⚠️ CHANGE — openssl rand -hex 64
+
+# ── Initial Admin Bootstrap ───────────────────────────────────────
+INIT_ADMIN_EMAIL=...           # ⚠️ CHANGE — account will be created on start
+INIT_ADMIN_NAME=Admin User
+INIT_ADMIN_OFFICE=DOST Region VI
+INIT_ADMIN_POSITION=System Administrator
+
+# ── Ollama ────────────────────────────────────────────────────────
+# Prod: keep as-is (points to containerized Ollama)
+# Dev:  docker-compose.dev.yml overrides this automatically
+OLLAMA_BASE_URL=http://ollama:11434
+OLLAMA_MODEL=gemma4:e4b
+OLLAMA_TIMEOUT=300.0
+```
+
+> **Security:** Never commit `.env` to version control. Generate unique secrets for production using `openssl rand -hex 64`.
 
 ---
 
 ## 🚀 Quick Start
 
-### First Time Setup
-
-1. **Clone the repository with submodules**
-
-   ```bash
-   git clone --recurse-submodules https://github.com/Refacto-SE/dost-vi-dss-infrastructure.git
-   cd dost-vi-dss-infrastructure
-   ```
-
-   **Alternative:** If already cloned without submodules:
-
-   ```bash
-   git submodule update --init --recursive
-   ```
-
-2. **Run setup command**
-
-   ```bash
-   make setup
-   ```
-
-   This will:
-   - Create `.env` from `.env.example`
-   - Initialize all Git submodules
-   - Prepare the environment
-
-3. **Configure environment variables**
-
-   ```bash
-   # Edit .env with your actual values
-   nano .env
-   ```
-
-4. **Start the services**
-
-   ```bash
-   make start
-   ```
-
-5. **Verify services are running**
-   ```bash
-   make ps
-   ```
-
-### Daily Development Workflow
+### First-Time Setup (all environments)
 
 ```bash
-# Start all services
-make start
+# 1. Clone with submodules
+git clone --recurse-submodules https://github.com/Refacto-SE/dost-vi-dss-infrastructure.git
+cd dost-vi-dss-infrastructure
 
-# View logs
-make logs
+# 2. Create .env and initialize submodules
+make setup
 
-# Check service status
+# 3. Edit .env with your values
+nano .env
+```
+
+---
+
+## 💻 Development (Mac/Windows)
+
+> **Why native Ollama?** Docker Desktop (macOS/Windows) often has complex or limited GPU passthrough. Native Ollama uses your hardware directly (Apple Silicon Metal on macOS, NVIDIA/AMD on Windows) — inference is 10–50× faster than CPU-only inside Docker.
+
+### What runs where in dev mode
+
+| Service | Where |
+| ------- | ----- |
+| frontend, backend, ml-service, db | Docker containers |
+| Ollama | **Native on Host** (Mac/Windows) |
+
+### One-time Ollama setup
+
+1.  **Install Ollama**:
+    - **Mac**: `brew install ollama`
+    - **Windows**: Download and run the installer from [ollama.com](https://ollama.com)
+2.  **Start the daemon**:
+    - **Mac**: Run `ollama serve` in a terminal or use the Menu Bar app.
+    - **Windows**: Launch the Ollama application.
+3.  **Pull the model** (one-time, ~2 GB):
+    ```bash
+    ollama pull gemma4:e4b
+    ```
+
+Or see guided steps:
+```bash
+make dev-ollama
+```
+
+### Start the dev stack
+
+```bash
+# Ensure ollama serve is running, then:
+make dev
+```
+
+Services will be available at:
+- **Frontend** → http://localhost:3000
+- **Backend API** → http://localhost:4000
+- **ML Swagger UI** → http://localhost:8000/docs
+- **Database** → localhost:5432 (for TablePlus, DBeaver, etc.)
+
+### Dev commands
+
+```bash
+make dev          # Start dev stack
+make dev-logs     # Follow logs
+make dev-ps       # Container status
+make dev-down     # Stop and remove dev containers
+make dev-ollama   # Show native Ollama setup instructions
+```
+
+---
+
+## 🚢 Production Deployment (Self-Hosted)
+
+All services — including Ollama — run as Docker containers. The IT team handles domain, firewall, and SSL configuration.
+
+### Server Preparation Checklist
+
+- [ ] Docker Engine 20+ and Docker Compose plugin installed
+- [ ] NVIDIA drivers installed (if using GPU)
+- [ ] NVIDIA Container Toolkit installed and configured:
+  ```bash
+  sudo apt-get install -y nvidia-container-toolkit
+  sudo nvidia-ctk runtime configure --runtime=docker
+  sudo systemctl restart docker
+  # Verify:
+  docker run --gpus all ubuntu nvidia-smi
+  ```
+- [ ] Repository cloned with submodules
+- [ ] `.env` created from `.env.example` with all production values set
+- [ ] Firewall configured (see Port Exposure below)
+- [ ] Reverse proxy (nginx / Caddy / Traefik) configured for HTTPS
+
+### Deployment Procedure
+
+```bash
+# 1. Clone
+git clone --recurse-submodules https://github.com/Refacto-SE/dost-vi-dss-infrastructure.git
+cd dost-vi-dss-infrastructure
+
+# 2. Configure environment
+cp .env.example .env
+# Edit .env — set all ⚠️ CHANGE variables to production values
+# Especially: NEXT_PUBLIC_API_URL, API_URL, CORS_ORIGIN, all secrets
+
+# 3. Build and start (GPU server)
+make rebuild-server    # updates submodules + builds images
+make start-server      # starts full GPU-enabled stack
+
+# 4. Verify
 make ps
-
-# Restart specific service
-docker-compose restart backend
-
-# Stop all services
-make stop
-```
-
----
-
-## 🛠️ Makefile Commands
-
-Run `make help` to see all available commands.
-
-### Core Commands
-
-| Command        | Description                                            |
-| -------------- | ------------------------------------------------------ |
-| `make setup`   | First-time setup (creates .env, init submodules)       |
-| `make start`   | Start all services in detached mode                    |
-| `make stop`    | Stop all running services                              |
-| `make down`    | Stop and remove containers                             |
-| `make restart` | Restart all services                                   |
-| `make logs`    | View logs from all services (follow mode)              |
-| `make ps`      | Show status of all containers                          |
-| `make build`   | Build all Docker images                                |
-| `make rebuild` | Update submodules, rebuild images, recreate containers |
-| `make update`  | Update all submodules to latest                        |
-| `make clean`   | Stop and remove containers with volumes                |
-
-### Usage Examples
-
-```bash
-# First time setup
-make setup
-
-# Start services
-make start
-
-# Watch logs
 make logs
-
-# Update submodules and restart
-make update
-make restart
-
-# Full rebuild with latest submodules and base images
-make rebuild
-
-# Clean everything and start fresh
-make clean
-make setup
-make start
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec ollama ollama list
 ```
+
+### Production commands
+
+```bash
+make start           # Start (CPU-only Ollama)
+make start-server    # Start (GPU-accelerated Ollama) ← use on client server
+make stop            # Stop services (preserve containers)
+make down            # Stop and remove containers
+make restart         # Restart all services
+make logs            # Follow logs
+make ps              # Container status
+make rebuild-server  # Update submodules + rebuild images (no startup)
+make rebuild-server-up  # rebuild + start-server in one command
+make clean           # ⚠️ Remove containers AND volumes (data loss!)
+```
+
+### 🌐 Networking & Accessibility
+
+To make the system reachable to other users in the organization, follow these rules:
+
+#### 1. Port Exposure
+The stack exposes two main ports to the server's host machine. Ensure the server's firewall allows incoming traffic on these:
+
+| Service | Container Port | Host Port | Accessibility |
+| :--- | :--- | :--- | :--- |
+| **Frontend** | 3000 | **3000** | Exposed to users (via proxy) |
+| **Backend** | 4000 | **4000** | Exposed to users (via proxy) |
+| **Database** | 5432 | None | Internal only |
+| **ML Service** | 8000 | None | Internal only |
+| **Ollama** | 11434 | None | Internal only |
+
+#### 2. The Remote Access Rule (IMPORTANT)
+`NEXT_PUBLIC_API_URL` is baked into the frontend bundle at **build time**. 
+
+- **If you use `localhost:4000`**: Other users WON'T be able to use the system because their browser will try to hit the backend on their own local machine.
+- **The Correct Way**: Before running `make rebuild-server-up` on the server, update your `.env` to use the server's actual IP or Domain:
+  ```env
+  # Example for a server at 192.168.1.50
+  NEXT_PUBLIC_API_URL=http://192.168.1.50:4000/api/v1
+  API_URL=http://192.168.1.50:4000
+  CORS_ORIGIN=http://192.168.1.50:3000
+  ```
+
+#### 3. For the ICT Team
+We recommend setting up a Reverse Proxy (Nginx, Caddy, or Traefik) to map ports 80/443 to Docker ports 3000/4000. This avoids users needing to type port numbers and enables HTTPS/SSL.
+
+### Changing the LLM Model
+
+```bash
+# 1. Update OLLAMA_MODEL in .env
+# 2. Pull the new model into the container
+make ollama-pull
+# 3. Restart ml-service to pick up the new model
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart ml-service
+```
+
+No code changes are required.
 
 ---
 
-## 🐳 Docker Compose
+## 🛠️ Makefile Reference
 
-### Starting Services
+Run `make help` to see all commands.
 
-**Production Mode:**
-
-```bash
-docker-compose up -d
-```
-
-**With Build:**
-
-```bash
-docker-compose up -d --build
-```
-
-### Viewing Logs
-
-```bash
-# All services
-docker-compose logs -f
-
-# Specific service
-docker-compose logs -f backend
-
-# Last 100 lines
-docker-compose logs --tail=100 -f
-```
-
-### Managing Services
-
-```bash
-# Restart specific service
-docker-compose restart backend
-
-# Stop specific service
-docker-compose stop ml-service
-
-# Remove containers
-docker-compose down
-
-# Remove containers and volumes
-docker-compose down -v
-```
+| Command | Description |
+| ------- | ----------- |
+| `make setup` | First-time setup (creates .env, inits submodules) |
+| **Development** | |
+| `make dev` | Start dev stack (native Ollama required) |
+| `make dev-build` | Build dev images |
+| `make dev-down` | Stop and remove dev containers |
+| `make dev-logs` | Follow dev logs |
+| `make dev-ps` | Dev container status |
+| `make dev-ollama` | Show native Ollama setup guide |
+| **Production** | |
+| `make start` | Start prod stack (CPU Ollama) |
+| `make start-server` | Start prod stack (GPU Ollama) ← use on client server |
+| `make stop` | Stop prod services |
+| `make down` | Remove prod containers |
+| `make restart` | Restart prod services |
+| `make logs` | Follow prod logs |
+| `make ps` | Prod container status |
+| **Build & Update** | |
+| `make build` | Build prod images |
+| `make rebuild` | Update submodules + rebuild prod images |
+| `make rebuild-server` | Update submodules + rebuild GPU images |
+| `make rebuild-up` | `rebuild` + `start` |
+| `make rebuild-server-up` | `rebuild-server` + `start-server` |
+| `make update` | Update all submodules |
+| **Maintenance** | |
+| `make ollama-pull` | Pull OLLAMA_MODEL into prod Ollama container |
+| `make clean` | ⚠️ Remove all containers + volumes |
 
 ---
 
 ## 🔄 Managing Submodules
 
-### Updating Submodules
-
-**Update all submodules to latest:**
+### Update all submodules to latest
 
 ```bash
 make update
-```
-
-**Or manually:**
-
-```bash
-git submodule update --remote --merge
-```
-
-**After updating, restart services:**
-
-```bash
+# Review changes, then restart
 make restart
 ```
 
-### Working with Submodules
-
-**Check submodule status:**
+### Update manually
 
 ```bash
-git submodule status
+git submodule update --remote --merge
+git add .
+git commit -m "chore: update submodules"
 ```
 
-**Pull latest changes in a specific submodule:**
+### Making changes inside a submodule
 
 ```bash
+# Navigate into the submodule
 cd backend
-git pull origin main
+
+# Make changes, commit inside that repo
+git add .
+git commit -m "feat: ..."
+git push origin feat/session-timeout-management
+
+# Come back and record the new pointer in the infra repo
 cd ..
 git add backend
 git commit -m "chore: update backend submodule"
 ```
 
-**Important Notes:**
-
-- Submodules point to specific commits
-- Updating a submodule requires a commit in the infrastructure repo
-- Always test after updating submodules
-
----
-
-## 🚀 Deployment
-
-### Deployment Strategy
-
-This infrastructure repository orchestrates all services but does not have its own CI/CD pipeline. Instead:
-
-- **Service-level CI/CD**: Each service repository (frontend, backend, ML service) has its own CI/CD pipeline
-- **Infrastructure updates**: Changes to Docker Compose or orchestration are deployed manually
-- **Service updates**: Handled by updating submodules to point to new commits
-
-**Branching Strategy:**
-
-- `staging` → Integration and testing branch
-- `main` → Production-ready configuration
-
-
-### Deployment Process
-
-**Initial Deployment on Server:**
-
-1. **Clone the repository**
-
-   ```bash
-   git clone --recurse-submodules https://github.com/Refacto-SE/dost-vi-dss-infrastructure.git
-   cd dost-vi-dss-infrastructure
-   ```
-
-2. **Set up environment**
-
-   ```bash
-   make setup
-   # Edit .env with production values
-   ```
-
-3. **Start services**
-
-   ```bash
-   make start
-   ```
-
-4. **Verify deployment**
-   ```bash
-   make ps
-   make logs
-   ```
-
-### Updating Services
-
-When service repositories are updated:
-
-1. **Update submodules to latest commits**
-
-   ```bash
-   make update
-   ```
-
-2. **Review changes**
-
-   ```bash
-   git status
-   git diff
-   ```
-
-3. **Commit submodule updates**
-
-   ```bash
-   git add .
-   git commit -m "chore: update services to latest versions"
-   git push origin main
-   ```
-
-4. **On deployment server, pull and restart**
-   ```bash
-   git pull origin main
-   git submodule update --init --recursive
-   make restart
-   ```
+> **Note:** Changes to `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/next.config.ts`, and `ml-service/Dockerfile` are inside submodules and must be committed from within those directories before they are visible in the infrastructure repo.
 
 ---
 
 ## 🔧 Troubleshooting
 
-### Submodules Not Initialized
-
-**Problem:** Submodule directories are empty
-
-**Solution:**
+### Submodules not initialized
 
 ```bash
 git submodule update --init --recursive
 ```
 
-### Port Conflicts
+### Port conflicts
 
-**Problem:** Port already in use
-
-**Solution:**
-
-1. Edit `.env` and change the conflicting port numbers
-2. Restart services: `make restart`
-
-### Database Connection Issues
-
-**Problem:** Backend cannot connect to database
-
-**Solution:**
-
-1. Verify database is running: `make ps`
-2. Check database credentials in `.env`
-3. Restart backend: `docker-compose restart backend`
-4. Check logs: `docker-compose logs backend`
-
-### Container Build Failures
-
-**Problem:** Docker build fails
-
-**Solution:**
-
+Edit `.env` and change the conflicting port numbers, then restart:
 ```bash
-# Clean everything
-make clean
-
-# Rebuild from scratch
-make build
-make start
+make restart
 ```
 
-### Submodule Update Conflicts
+### Frontend shows wrong API URL / CORS errors
 
-**Problem:** Merge conflicts when updating submodules
-
-**Solution:**
-
+`NEXT_PUBLIC_API_URL` is baked into the JS bundle at build time. If you changed it, you must **rebuild the frontend image**:
 ```bash
-cd <submodule-directory>
-git fetch origin
-git reset --hard origin/main
-cd ..
-git add <submodule-directory>
-git commit -m "chore: resolve submodule conflicts"
+make rebuild
+make start-server
 ```
 
-### Clean Slate
-
-**Problem:** Everything is broken
-
-**Solution:**
+### Ollama model not found (production)
 
 ```bash
-# Nuclear option - removes everything
-make clean
+# Check if model is loaded
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec ollama ollama list
+
+# Re-pull if missing
+make ollama-pull
+```
+
+### ML service fails to start in production
+
+The ml-service waits for `ollama-init` to complete. If `ollama-init` fails, check:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs ollama-init
+```
+
+### GPU not detected (production server)
+
+```bash
+# Verify NVIDIA runtime is configured
+docker run --gpus all ubuntu nvidia-smi
+
+# If that fails, reconfigure:
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+```
+
+### trained_models bind mount permission error (Linux server)
+
+The ml-service process runs as UID 1000. If the host directory is owned by a different user:
+```bash
+chmod -R a+rX ./ml-service/trained_models
+```
+
+### Database connection errors
+
+```bash
+make ps              # Check db is healthy
+make logs            # Check backend logs
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart backend
+```
+
+### Clean slate
+
+```bash
+make clean           # ⚠️ Removes containers AND volumes (data loss)
 make setup
-make start
+make start-server
 ```
 
 ---
 
-## 🤝 Contributing
+## 🚀 Deployment Checklist (for client IT team)
 
-### Adding New Services
-
-1. Add service configuration to `docker-compose.yml`
-2. Update `.env.example` with new environment variables
-3. Update this README with service documentation
-4. Test locally before committing
-5. Update CI/CD workflows if needed
-
-### Modifying Docker Compose
-
-1. Test changes locally with `make build && make start`
-2. Verify all services start correctly with `make ps`
-3. Check logs with `make logs`
-4. Document changes in this README
-5. Update `.env.example` if new variables are needed
-
-### Deployment Changes
-
-1. Test in staging environment first
-2. Verify all secrets are configured correctly
-3. Monitor deployment logs
-4. Perform post-deployment verification
-5. Document any new deployment steps
+- [ ] Docker Engine 20+ installed
+- [ ] Docker Compose plugin 2+ installed
+- [ ] NVIDIA drivers + Container Toolkit installed and verified (`docker run --gpus all ubuntu nvidia-smi`)
+- [ ] Repository cloned: `git clone --recurse-submodules <repo-url>`
+- [ ] `.env` created from `.env.example`
+- [ ] All ⚠️ CHANGE variables updated (especially `NEXT_PUBLIC_API_URL`, `CORS_ORIGIN`, all secrets)
+- [ ] Images built: `make rebuild-server`
+- [ ] Stack started: `make start-server`
+- [ ] Services healthy: `make ps`
+- [ ] Model loaded: `docker compose -f docker-compose.yml -f docker-compose.prod.yml exec ollama ollama list`
+- [ ] Reverse proxy configured (nginx/Caddy) for HTTPS on ports 3000 + 4000
+- [ ] Firewall rules set (only 80/443 or 3000/4000 public-facing)
+- [ ] Database backup schedule configured (cronjob + `pg_dump`)
 
 ---
 
 ## 📞 Support
 
-For issues related to:
-
-- **Infrastructure setup:** Open an issue in this repository
-- **Frontend issues:** Open an issue in the frontend repository
-- **Backend issues:** Open an issue in the backend repository
-- **ML Service issues:** Open an issue in the ml-service repository
+- **Infrastructure issues** → open an issue in this repository
+- **Frontend issues** → open an issue in the frontend repository
+- **Backend issues** → open an issue in the backend repository
+- **ML Service issues** → open an issue in the ml-service repository
 
 ---
 
 ## 📝 Notes
 
-- This repository coordinates multiple services via submodules
-- Always update submodules after pulling changes
-- Test deployments in staging before production
-- Keep environment variables secure and never commit them
-- Monitor service health regularly in production
+- Always update submodules after pulling changes: `make update`
+- `NEXT_PUBLIC_API_URL` must be rebuilt into the image when changed — it cannot be updated at runtime
+- Never commit `.env` — it contains real secrets
+- On first production boot, model download may take several minutes depending on server bandwidth
+- The ML service falls back to rule-based summaries if Ollama is unavailable — the app continues operating during LLM maintenance
