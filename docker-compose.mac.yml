@@ -1,0 +1,35 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — macOS Native Production Overlay
+#
+# Use this overlay for Apple Silicon (M1/M2/M3) deployments ONLY.
+#
+# KEY DIFFERENCE FROM STANDARD PROD:
+#   - ml-service runs NATIVELY on macOS via PM2 (to access MPS GPU)
+#   - Ollama runs NATIVELY on macOS (to access Metal GPU)
+#   - Docker only hosts frontend, backend, and postgres.
+#
+# Usage:
+#   make mac-setup  (to install native dependencies)
+#   make mac-prod   (to start the ecosystem)
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  backend:
+    environment:
+      # Redirect backend traffic to the native ml-service running on the Mac host
+      ML_SERVICE_URL: http://host.docker.internal:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      ml-service:
+        condition: service_started
+
+  ml-service:
+    # We replace the heavy python container with a dormant alpine instance.
+    # This prevents Docker from burning RAM, but still allows backend to satisfy 
+    # its dependency check effortlessly.
+    image: alpine:latest
+    restart: "no"
+    command: /bin/sh -c "exit 0"
+    healthcheck:
+      disable: true

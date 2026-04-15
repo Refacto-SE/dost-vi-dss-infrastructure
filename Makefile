@@ -1,6 +1,8 @@
 .PHONY: help setup \
         dev dev-build dev-down dev-logs dev-ps dev-ollama \
-        start start-server stop down restart logs ps \
+        start start-server \
+        mac-setup mac-build mac-prod mac-stop mac-down mac-restart mac-logs mac-ps \
+        stop down restart logs ps \
         build rebuild rebuild-server rebuild-up rebuild-server-up \
         update ollama-pull clean show-branch-info
 
@@ -17,10 +19,14 @@ NC     = \033[0m
 # ─────────────────────────────────────────────────────────────────────────────
 # Compose file combinations
 # ─────────────────────────────────────────────────────────────────────────────
+SHELL_PATH     = /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin
 COMPOSE_BASE   = docker compose -f docker-compose.yml
 COMPOSE_DEV    = $(COMPOSE_BASE) -f docker-compose.dev.yml
 COMPOSE_PROD   = $(COMPOSE_BASE) -f docker-compose.prod.yml
 COMPOSE_GPU    = $(COMPOSE_PROD) -f docker-compose.gpu.yml
+COMPOSE_MAC    = $(COMPOSE_BASE) -f docker-compose.mac.yml
+
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -44,11 +50,16 @@ help:
 	@echo "$(YELLOW)── PRODUCTION (all services containerized) ────────────────────$(NC)"
 	@echo "  $(GREEN)make start$(NC)              Start full prod stack (CPU-only Ollama)"
 	@echo "  $(GREEN)make start-server$(NC)       Start full prod stack WITH GPU (client server)"
-	@echo "  $(GREEN)make stop$(NC)               Stop prod services (keep containers)"
-	@echo "  $(GREEN)make down$(NC)               Stop and remove prod containers"
-	@echo "  $(GREEN)make restart$(NC)            Restart prod services"
-	@echo "  $(GREEN)make logs$(NC)               Follow prod logs"
-	@echo "  $(GREEN)make ps$(NC)                 Show prod container status"
+	@echo ""
+	@echo "$(YELLOW)── PRODUCTION (macOS Apple Silicon specific) ──────────────────$(NC)"
+	@echo "  $(GREEN)make mac-setup$(NC)          Install native Python/Poetry/PM2 for macOS"
+	@echo "  $(GREEN)make mac-build$(NC)          Build Docker images for the mac stack"
+	@echo "  $(GREEN)make mac-prod$(NC)           Start containers + native ml-service via PM2"
+	@echo "  $(GREEN)make mac-stop$(NC)           Stop mac containers + PM2 process"
+	@echo "  $(GREEN)make mac-down$(NC)           Remove mac containers + stop PM2"
+	@echo "  $(GREEN)make mac-restart$(NC)        Restart containers + PM2 ml-service"
+	@echo "  $(GREEN)make mac-logs$(NC)           Follow container logs (use pm2 logs separately)"
+	@echo "  $(GREEN)make mac-ps$(NC)             Show mac container + PM2 status"
 	@echo ""
 	@echo "$(YELLOW)── BUILD & UPDATE ─────────────────────────────────────────────$(NC)"
 	@echo "  $(GREEN)make build$(NC)              Build prod images (no start)"
@@ -94,7 +105,7 @@ setup:
 	@echo "  1. Edit $(CYAN).env$(NC) with your configuration"
 	@echo "  2. For dev on Mac/Windows:  $(GREEN)make dev-ollama$(NC)  (see Ollama setup steps)"
 	@echo "  3. Start dev:       $(GREEN)make dev$(NC)"
-	@echo "  4. Start prod:      $(GREEN)make start$(NC)  or  $(GREEN)make start-server$(NC)  (GPU)"
+	@echo "  4. Start prod:      $(GREEN)make start$(NC)  or  $(GREEN)make start-server$(NC)  (GPU)  or  $(GREEN)make mac-prod$(NC)  (Apple Silicon)"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DEVELOPMENT — native Ollama on macOS host
@@ -184,6 +195,124 @@ start-server:
 	@$(COMPOSE_GPU) up -d
 	@echo "$(GREEN)✓$(NC) GPU-enabled production stack started"
 	@echo "  Run '$(GREEN)make ps$(NC)' to check status or '$(GREEN)make logs$(NC)' to follow logs"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PRODUCTION — macOS Native (Apple Silicon / MPS GPU)
+# ─────────────────────────────────────────────────────────────────────────────
+
+mac-setup:
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo "$(CYAN)  macOS Native Production Setup (Apple Silicon)                 $(NC)"
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo ""
+	@echo "$(YELLOW)1. Install Ollama Native App$(NC)"
+	@echo "   Download the Mac App from https://ollama.com and install it."
+	@echo "   Ollama will run silently in your Menu Bar. No need to run 'ollama serve'."
+	@echo ""
+	@echo "$(YELLOW)2. Pull the required AI model$(NC)"
+	@echo "   Open Terminal and run:"
+	@MODEL=$$(grep '^OLLAMA_MODEL=' .env 2>/dev/null | cut -d= -f2 || echo 'gemma4:e4b'); \
+	echo "   $(GREEN)ollama pull $$MODEL$(NC)"
+	@echo ""
+	@echo "$(YELLOW)3. Install PM2 (Process Manager for ml-service)$(NC)"
+	@echo "   Assuming Node.js/NPM is already installed on the Mac server:"
+	@echo "   $(GREEN)npm install -g pm2$(NC)"
+	@echo ""
+	@echo "$(YELLOW)4. Install Tesseract OCR (required for scanned PDF processing)$(NC)"
+	@echo "   $(GREEN)brew install tesseract$(NC)"
+	@echo "   This is the OCR engine used when PDFs contain image-only pages."
+	@echo ""
+	@echo "$(YELLOW)5. Install Python & Poetry (if not installed)$(NC)"
+	@echo "   $(GREEN)brew install python@3.12$(NC)"
+	@echo "   $(GREEN)curl -sSL https://install.python-poetry.org | python3.12 -$(NC)"
+	@echo ""
+	@echo "$(YELLOW)6. Install ml-service dependencies natively$(NC)"
+	@echo "   $(GREEN)cd ml-service && poetry env use python3.12 && poetry install$(NC)"
+	@echo ""
+	@echo "$(GREEN)$(NC) Setup complete. You can now run 'make mac-build && make mac-prod'$(NC)"
+	@echo ""
+
+mac-build:
+	@echo "$(CYAN)Building Docker images for macOS stack (frontend, backend, db)...$(NC)"
+	@$(COMPOSE_MAC) build
+	@echo "$(GREEN)✓$(NC) macOS Docker images built"
+
+mac-prod:
+	@echo ""
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo "$(CYAN)  Starting macOS Production Stack (Apple Silicon)              $(NC)"
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo ""
+	@# ── Pre-flight: verify Ollama is running ──────────────────────────────────
+	@echo "$(YELLOW)Checking Ollama is running...$(NC)"
+	@if ! curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; then \
+		echo "$(RED)✗ Ollama is not running!$(NC)"; \
+		echo "  Open the Ollama app from your Applications folder (or Menu Bar)."; \
+		echo "  Then re-run: $(GREEN)make mac-prod$(NC)"; \
+		exit 1; \
+	fi
+	@echo "$(GREEN)✓$(NC) Ollama is running"
+	@echo ""
+	@# ── Build env for the native ml-service ──────────────────────────────────
+	@# We load the root .env, then override the vars that differ for native mode:
+	@#   OLLAMA_BASE_URL  → http://localhost:11434 (native, not Docker network)
+	@#   BERT_DEVICE      → mps (Apple Silicon GPU via Metal Performance Shaders)
+	@echo "$(YELLOW)Starting native ml-service via PM2 (with MPS GPU + local Ollama)...$(NC)"
+	@pm2 delete dss-ml-service 2>/dev/null | cat; true
+	@cd ml-service && \
+		ln -sf ../.env .env && \
+		OLLAMA_BASE_URL=http://localhost:11434 \
+		BERT_DEVICE=mps \
+		pm2 start "poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000" \
+		--name "dss-ml-service" 2>&1 | cat
+	@echo "$(GREEN)✓$(NC) ml-service started (GPU: MPS | Ollama: localhost:11434)"
+	@echo ""
+	@# ── Start Docker containers (frontend, backend, db) ──────────────────────
+	@echo "$(YELLOW)Starting Docker containers (Frontend, Backend, DB)...$(NC)"
+	@$(COMPOSE_MAC) up -d
+	@echo ""
+	@echo "$(GREEN)✓$(NC) macOS production stack is up!"
+	@echo ""
+	@echo "  Frontend  → $(CYAN)http://localhost:$$(grep '^FRONTEND_PORT=' .env 2>/dev/null | cut -d= -f2 || echo '3000')$(NC)"
+	@echo "  Backend   → $(CYAN)http://localhost:$$(grep '^BACKEND_PORT=' .env 2>/dev/null | cut -d= -f2 || echo '4000')$(NC)"
+	@echo "  ML API    → $(CYAN)http://localhost:8000/docs$(NC) (native — Swagger UI)"
+	@echo ""
+	@echo "  ml-service logs: $(GREEN)pm2 logs dss-ml-service$(NC)"
+	@echo "  container logs:  $(GREEN)make mac-logs$(NC)"
+	@echo ""
+
+mac-stop:
+	@echo "Stopping macOS production services (containers + PM2)..."
+	@$(COMPOSE_MAC) stop
+	@pm2 stop dss-ml-service 2>/dev/null || true
+	@echo "$(GREEN)✓$(NC) macOS services stopped (containers preserved, PM2 process stopped)"
+
+mac-down:
+	@echo "Stopping and removing macOS production containers..."
+	@$(COMPOSE_MAC) down
+	@pm2 delete dss-ml-service 2>/dev/null || true
+	@echo "$(GREEN)✓$(NC) macOS containers removed and PM2 process deleted"
+
+mac-restart:
+	@echo "Restarting macOS production services..."
+	@$(COMPOSE_MAC) restart
+	@pm2 restart dss-ml-service 2>/dev/null | cat || echo "$(YELLOW)⚠$(NC)  PM2 process not found — run 'make mac-prod' to start"
+	@echo "$(GREEN)✓$(NC) macOS services restarted"
+
+mac-logs:
+	@echo "$(CYAN)macOS container logs (Ctrl+C to exit)...$(NC)"
+	@echo "$(YELLOW)  Note: for ml-service logs run: pm2 logs dss-ml-service$(NC)"
+	@echo ""
+	@$(COMPOSE_MAC) logs -f
+
+mac-ps:
+	@echo "$(CYAN)macOS production status:$(NC)"
+	@echo ""
+	@echo "$(YELLOW)── Docker Containers ──$(NC)"
+	@$(COMPOSE_MAC) ps
+	@echo ""
+	@echo "$(YELLOW)── PM2 Processes (native ml-service) ──$(NC)"
+	@pm2 list 2>/dev/null || echo "  PM2 not running or not installed"
 
 stop:
 	@echo "Stopping prod services..."
