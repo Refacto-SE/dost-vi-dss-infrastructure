@@ -15,6 +15,7 @@ Central orchestration layer for the DOST VI Decision Support System. Manages all
 **Key Features:**
 - Layered Docker Compose design (base + environment overlay)
 - Native Ollama on Mac/Windows for fast local LLM inference
+- **Hybrid macOS production mode**: ml-service + Ollama run natively on Apple Silicon for GPU-accelerated inference
 - Fully containerized Ollama for production server deployment
 - GPU passthrough support via NVIDIA Container Toolkit
 - Make-based workflow commands for both dev and prod
@@ -59,6 +60,7 @@ Browser → Frontend (Next.js) → Backend (NestJS) → Database (PostgreSQL)
 ├── docker-compose.dev.yml    # Dev overlay: native Ollama on Mac/Windows host
 ├── docker-compose.prod.yml   # Prod overlay: containerized Ollama
 ├── docker-compose.gpu.yml    # GPU overlay: NVIDIA passthrough for Ollama
+├── docker-compose.mac.yml    # macOS overlay: hybrid native ml-service + Ollama
 │
 ├── Makefile                  # Workflow shortcuts
 ├── .env.example              # Environment variable template
@@ -76,6 +78,7 @@ Each environment is a combination of the base file + one overlay:
 | macOS / Windows dev | `docker-compose.yml` + `docker-compose.dev.yml` |
 | Prod CPU          | `docker-compose.yml` + `docker-compose.prod.yml` |
 | Prod GPU          | `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.gpu.yml` |
+| **macOS Native Prod (Apple Silicon)** | `docker-compose.yml` + `docker-compose.mac.yml` |
 
 ---
 
@@ -90,6 +93,13 @@ Each environment is a combination of the base file + one overlay:
 - **Ollama** installed natively:
   - macOS: `brew install ollama`
   - Windows: Download installer from [ollama.com](https://ollama.com)
+
+### macOS Native Production (Apple Silicon Mac Mini)
+- **Ollama** Mac app from [ollama.com](https://ollama.com) (runs in Menu Bar)
+- **Tesseract OCR**: `brew install tesseract` (required for scanned PDF fallback)
+- **Node.js** + **NPM** (for PM2 process manager)
+- **PM2**: `npm install -g pm2`
+- **Python 3.12+** + **Poetry**: `brew install python@3.12` + `curl -sSL https://install.python-poetry.org | python3.12 -`
 
 ### Production (client server)
 - **Docker Engine** 20.x or higher
@@ -215,6 +225,104 @@ make dev-ollama   # Show native Ollama setup instructions
 
 ---
 
+## 🍎 macOS Native Production (Apple Silicon Mac Mini)
+
+> **Why this mode?** Docker on macOS runs inside a Linux VM, which blocks access to the Apple Silicon GPU. Running Ollama and the ml-service natively bypasses Docker entirely and plugs directly into the GPU via **Metal Performance Shaders (MPS)** — inference is 10–50× faster than CPU-only Docker.
+
+### What runs where
+
+| Service | Where | GPU access |
+| ------- | ----- | ---------- |
+| frontend, backend, db | Docker containers | N/A |
+| **ml-service** | **Native macOS (PM2)** | ✅ MPS (BERT embeddings) |
+| **Ollama** | **Native macOS (Menu Bar app)** | ✅ Metal (LLM inference) |
+
+### One-time setup
+
+```bash
+# Print the guided setup checklist:
+make mac-setup
+
+# Manually follow the steps:
+# a) Install Ollama from https://ollama.com (Menu Bar app)
+# b) Pull the model (one-time, ~9 GB)
+ollama pull gemma4:e4b
+# c) Install PM2
+npm install -g pm2
+# d) Install Tesseract OCR (for scanned PDF handling)
+brew install tesseract
+# e) Install Python 3.12 + Poetry and ml-service deps
+brew install python@3.12
+curl -sSL https://install.python-poetry.org | python3.12 -
+cd ml-service && poetry env use python3.12 && poetry install && cd ..
+
+# f) Set your Mac Mini's LAN IP in .env before building:
+#    NEXT_PUBLIC_API_URL=http://192.168.x.x:4000/api/v1
+#    API_URL=http://192.168.x.x:4000
+#    CORS_ORIGIN=http://192.168.x.x:3000
+
+# g) Build Docker images for the mac stack (one-time, or after code changes)
+make mac-build
+```
+
+### Start the production stack
+
+```bash
+# Open the Ollama app from /Applications first, then:
+make mac-prod
+```
+
+`make mac-prod` automatically:
+- ✅ Verifies Ollama is running (preflight check — fails fast if forgotten)
+- ✅ Loads all variables from root `.env`
+- ✅ Overrides `OLLAMA_BASE_URL=http://localhost:11434` (native, not Docker network)
+- ✅ Overrides `BERT_DEVICE=mps` (Apple Silicon GPU for BERT embeddings)
+- ✅ Starts the ml-service natively via PM2
+- ✅ Starts frontend, backend, and DB in Docker
+
+Services will be available at:
+- **Frontend** → http://\<mac-mini-ip\>:3000
+- **Backend API** → http://\<mac-mini-ip\>:4000
+- **ML Swagger UI** → http://localhost:8000/docs (native process)
+
+### macOS native production commands
+
+```bash
+make mac-build      # Build Docker images (run after code changes)
+make mac-prod       # Start full stack (Ollama preflight + PM2 + Docker)
+make mac-stop       # Stop containers + pause PM2 process
+make mac-down       # Remove containers + delete PM2 process
+make mac-restart    # Restart containers + PM2
+make mac-logs       # Follow Docker container logs
+make mac-ps         # Show container status + PM2 process list
+
+# ml-service specific (PM2):
+pm2 logs dss-ml-service      # Live ml-service logs
+pm2 status                   # All PM2 processes
+pm2 startup                  # Enable PM2 auto-start on Mac reboot
+```
+
+### Enable auto-start on reboot
+
+To keep the stack running across Mac Mini restarts:
+
+```bash
+# 1. Configure PM2 to launch at login
+pm2 startup
+# (follow the launchctl command it prints)
+
+# 2. Save current PM2 process list
+pm2 save
+
+# 3. Add Ollama to macOS Login Items:
+#    System Settings → General → Login Items → add Ollama
+
+# 4. Docker Desktop auto-start:
+#    Docker Desktop → Settings → General → "Start Docker Desktop when you sign in"
+```
+
+---
+
 ## 🚢 Production Deployment (Self-Hosted)
 
 All services — including Ollama — run as Docker containers. The IT team handles domain, firewall, and SSL configuration.
@@ -331,7 +439,16 @@ Run `make help` to see all commands.
 | `make dev-logs` | Follow dev logs |
 | `make dev-ps` | Dev container status |
 | `make dev-ollama` | Show native Ollama setup guide |
-| **Production** | |
+| **macOS Native Production** | |
+| `make mac-setup` | Print one-time native dependency setup guide |
+| `make mac-build` | Build Docker images for mac stack |
+| `make mac-prod` | Start mac stack (Ollama preflight + PM2 + Docker) |
+| `make mac-stop` | Stop containers + pause PM2 |
+| `make mac-down` | Remove containers + delete PM2 process |
+| `make mac-restart` | Restart containers + PM2 |
+| `make mac-logs` | Follow Docker container logs |
+| `make mac-ps` | Container status + PM2 process list |
+| **Production (containerized)** | |
 | `make start` | Start prod stack (CPU Ollama) |
 | `make start-server` | Start prod stack (GPU Ollama) ← use on client server |
 | `make stop` | Stop prod services |
@@ -442,6 +559,42 @@ sudo nvidia-ctk runtime configure --runtime=docker
 sudo systemctl restart docker
 ```
 
+### ml-service won't start on macOS native (`make mac-prod`)
+
+```bash
+# Check if Poetry env is healthy
+cd ml-service && poetry env info
+
+# Check ml-service logs
+pm2 logs dss-ml-service --lines 50
+
+# Verify Ollama is reachable locally
+curl http://localhost:11434/api/tags
+
+# Restart just the ml-service
+pm2 restart dss-ml-service
+
+# Full restart
+make mac-restart
+```
+
+### PM2 process keeps restarting / crashes
+
+```bash
+# Check detailed error
+pm2 logs dss-ml-service --err --lines 100
+
+# Verify Poetry dependencies are installed
+cd ml-service && poetry install
+
+# Make sure Ollama model is pulled
+ollama list   # should show gemma4:e4b (or your configured model)
+```
+
+### Ollama preflight fails in `make mac-prod`
+
+Ollama is not running. Open the **Ollama app** from `/Applications` (it lives in the Menu Bar — look for the llama icon). Then re-run `make mac-prod`.
+
 ### trained_models bind mount permission error (Linux server)
 
 The ml-service process runs as UID 1000. If the host directory is owned by a different user:
@@ -467,7 +620,29 @@ make start-server
 
 ---
 
-## 🚀 Deployment Checklist (for client IT team)
+## 🚀 Deployment Checklist
+
+### macOS Native (Apple Silicon Mac Mini)
+
+- [ ] Ollama app installed from https://ollama.com
+- [ ] Ollama model pulled: `ollama pull gemma4:e4b`
+- [ ] PM2 installed: `npm install -g pm2`
+- [ ] Tesseract OCR installed: `brew install tesseract`
+- [ ] Python 3.12 + Poetry installed
+- [ ] ml-service deps installed: `cd ml-service && poetry env use python3.12 && poetry install`
+- [ ] `.env` created from `.env.example`, all ⚠️ CHANGE variables updated
+- [ ] `NEXT_PUBLIC_API_URL`, `API_URL`, `CORS_ORIGIN` set to Mac Mini's LAN IP
+- [ ] Docker images built: `make mac-build`
+- [ ] Stack started: `make mac-prod` (Ollama must be open first)
+- [ ] Services healthy: `make mac-ps`
+- [ ] PM2 auto-start on reboot: `pm2 startup && pm2 save`
+- [ ] Ollama added to Login Items (System Settings → General → Login Items)
+- [ ] Docker Desktop set to start on login
+- [ ] Reverse proxy configured (nginx/Caddy) for HTTPS on ports 3000 + 4000
+- [ ] Firewall rules set (only 80/443 or 3000/4000 public-facing)
+- [ ] Database backup schedule configured
+
+### Linux Server (containerized, NVIDIA GPU)
 
 - [ ] Docker Engine 20+ installed
 - [ ] Docker Compose plugin 2+ installed
