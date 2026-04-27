@@ -236,7 +236,7 @@ mac-setup:
 	@echo "   $(GREEN)curl -sSL https://install.python-poetry.org | python3.12 -$(NC)"
 	@echo ""
 	@echo "$(YELLOW)6. Install ml-service dependencies natively$(NC)"
-	@echo "   $(GREEN)cd ml-service && poetry env use python3.12 && poetry install$(NC)"
+	@echo "   $(GREEN)cd ml-service && poetry env use python3.12 && poetry install --with ml$(NC)"
 	@echo ""
 	@echo "$(GREEN)$(NC) Setup complete. You can now run 'make mac-build && make mac-prod'$(NC)"
 	@echo ""
@@ -274,6 +274,22 @@ mac-prod:
 		BERT_DEVICE=mps \
 		pm2 start "poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000" \
 		--name "dss-ml-service" 2>&1 | cat
+	@echo "$(YELLOW)Waiting for native ml-service health check...$(NC)"
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		if curl -sf http://localhost:8000/health > /dev/null 2>&1; then \
+			echo "$(GREEN)✓$(NC) ml-service is healthy on http://localhost:8000/health"; \
+			break; \
+		fi; \
+		if [ $$i -eq 10 ]; then \
+			echo "$(RED)✗ ml-service failed to become healthy$(NC)"; \
+			echo "  Common cause on macOS: missing native Poetry deps. Re-run:"; \
+			echo "  $(GREEN)cd ml-service && poetry env use python3.12 && poetry install --with ml$(NC)"; \
+			echo "  Recent PM2 errors:"; \
+			pm2 logs dss-ml-service --err --lines 40 --nostream 2>&1 | cat; \
+			exit 1; \
+		fi; \
+		sleep 2; \
+	done
 	@echo "$(GREEN)✓$(NC) ml-service started (GPU: MPS | Ollama: localhost:11434)"
 	@echo ""
 	@# ── Start Docker containers (frontend, backend, db) ──────────────────────
@@ -355,6 +371,22 @@ mac-dev:
 		LOG_LEVEL=DEBUG \
 		pm2 start "poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload" \
 		--name "dss-ml-service-dev" 2>&1 | cat
+	@echo "$(YELLOW)Waiting for native ml-service dev health check...$(NC)"
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		if curl -sf http://localhost:8000/health > /dev/null 2>&1; then \
+			echo "$(GREEN)✓$(NC) ml-service dev is healthy on http://localhost:8000/health"; \
+			break; \
+		fi; \
+		if [ $$i -eq 10 ]; then \
+			echo "$(RED)✗ ml-service dev failed to become healthy$(NC)"; \
+			echo "  Common cause on macOS: missing native Poetry deps. Re-run:"; \
+			echo "  $(GREEN)cd ml-service && poetry env use python3.12 && poetry install --with ml$(NC)"; \
+			echo "  Recent PM2 errors:"; \
+			pm2 logs dss-ml-service-dev --err --lines 40 --nostream 2>&1 | cat; \
+			exit 1; \
+		fi; \
+		sleep 2; \
+	done
 	@echo "$(GREEN)✓$(NC) ml-service started with hot-reload (GPU: MPS | Ollama: localhost:11434)"
 	@echo ""
 	@# ── Start Docker containers with hot-reload bind mounts ───────────────────
