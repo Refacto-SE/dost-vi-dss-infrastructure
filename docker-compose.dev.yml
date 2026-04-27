@@ -27,12 +27,25 @@
 
 services:
   frontend:
+    build:
+      target: deps
     environment:
       NODE_ENV: development
+    command: npm run dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
 
   backend:
+    build:
+      target: builder
     environment:
       NODE_ENV: development
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npm run start:dev"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
 
   ml-service:
     environment:
@@ -47,6 +60,9 @@ services:
       # Exposed in dev so you can call the ML service directly from the host.
       # Useful for testing endpoints at http://localhost:8000/docs (Swagger UI).
       - "${ML_SERVICE_PORT:-8000}:8000"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./ml-service:/app
 
   db:
     ports:

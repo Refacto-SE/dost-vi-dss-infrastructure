@@ -2,6 +2,7 @@
         dev dev-build dev-down dev-logs dev-ps dev-ollama \
         start start-server \
         mac-setup mac-build mac-prod mac-stop mac-down mac-restart mac-logs mac-ps \
+        mac-dev mac-dev-build mac-dev-down mac-dev-logs mac-dev-ps \
         stop down restart logs ps \
         build rebuild rebuild-server rebuild-up rebuild-server-up \
         update ollama-pull clean show-branch-info
@@ -25,6 +26,7 @@ COMPOSE_DEV    = $(COMPOSE_BASE) -f docker-compose.dev.yml
 COMPOSE_PROD   = $(COMPOSE_BASE) -f docker-compose.prod.yml
 COMPOSE_GPU    = $(COMPOSE_PROD) -f docker-compose.gpu.yml
 COMPOSE_MAC    = $(COMPOSE_BASE) -f docker-compose.mac.yml
+COMPOSE_MAC_DEV = $(COMPOSE_BASE) -f docker-compose.mac.yml -f docker-compose.mac-dev.yml
 
 
 
@@ -60,6 +62,13 @@ help:
 	@echo "  $(GREEN)make mac-restart$(NC)        Restart containers + PM2 ml-service"
 	@echo "  $(GREEN)make mac-logs$(NC)           Follow container logs (use pm2 logs separately)"
 	@echo "  $(GREEN)make mac-ps$(NC)             Show mac container + PM2 status"
+	@echo ""
+	@echo "$(YELLOW)── DEVELOPMENT (macOS Apple Silicon — hot-reload) ─────────────$(NC)"
+	@echo "  $(GREEN)make mac-dev$(NC)            Hot-reload dev stack (macOS native ml-service + watchers)"
+	@echo "  $(GREEN)make mac-dev-build$(NC)      Build dev images for the macOS stack"
+	@echo "  $(GREEN)make mac-dev-down$(NC)       Stop and remove mac-dev containers"
+	@echo "  $(GREEN)make mac-dev-logs$(NC)       Follow mac-dev container logs"
+	@echo "  $(GREEN)make mac-dev-ps$(NC)         Show mac-dev container + PM2 status"
 	@echo ""
 	@echo "$(YELLOW)── BUILD & UPDATE ─────────────────────────────────────────────$(NC)"
 	@echo "  $(GREEN)make build$(NC)              Build prod images (no start)"
@@ -312,6 +321,82 @@ mac-ps:
 	@$(COMPOSE_MAC) ps
 	@echo ""
 	@echo "$(YELLOW)── PM2 Processes (native ml-service) ──$(NC)"
+	@pm2 list 2>/dev/null || echo "  PM2 not running or not installed"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DEVELOPMENT — macOS Native hot-reload (Apple Silicon)
+# ml-service runs natively with --reload; frontend/backend use bind mounts.
+# ─────────────────────────────────────────────────────────────────────────────
+
+mac-dev:
+	@echo ""
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo "$(CYAN)  Starting macOS Development Stack (hot-reload)                $(NC)"
+	@echo "$(CYAN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
+	@echo ""
+	@# ── Pre-flight: verify Ollama is running ──────────────────────────────────
+	@echo "$(YELLOW)Checking Ollama is running...$(NC)"
+	@if ! curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; then \
+		echo "$(RED)✗ Ollama is not running!$(NC)"; \
+		echo "  Open the Ollama app from your Applications folder (or Menu Bar)."; \
+		echo "  Then re-run: $(GREEN)make mac-dev$(NC)"; \
+		exit 1; \
+	fi
+	@echo "$(GREEN)✓$(NC) Ollama is running"
+	@echo ""
+	@# ── Start native ml-service with --reload via PM2 ─────────────────────────
+	@echo "$(YELLOW)Starting native ml-service via PM2 (--reload, MPS GPU + local Ollama)...$(NC)"
+	@pm2 delete dss-ml-service-dev 2>/dev/null | cat; true
+	@cd ml-service && \
+		ln -sf ../.env .env && \
+		OLLAMA_BASE_URL=http://localhost:11434 \
+		BERT_DEVICE=mps \
+		DEBUG=True \
+		LOG_LEVEL=DEBUG \
+		pm2 start "poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload" \
+		--name "dss-ml-service-dev" 2>&1 | cat
+	@echo "$(GREEN)✓$(NC) ml-service started with hot-reload (GPU: MPS | Ollama: localhost:11434)"
+	@echo ""
+	@# ── Start Docker containers with hot-reload bind mounts ───────────────────
+	@echo "$(YELLOW)Starting Docker containers with hot-reload volumes (Frontend, Backend, DB)...$(NC)"
+	@$(COMPOSE_MAC_DEV) up -d
+	@echo ""
+	@echo "$(GREEN)✓$(NC) macOS dev stack is up with hot-reload!"
+	@echo ""
+	@echo "  Frontend  → $(CYAN)http://localhost:$$(grep '^FRONTEND_PORT=' .env 2>/dev/null | cut -d= -f2 || echo '3000')$(NC)"
+	@echo "  Backend   → $(CYAN)http://localhost:$$(grep '^BACKEND_PORT=' .env 2>/dev/null | cut -d= -f2 || echo '4000')$(NC)"
+	@echo "  ML API    → $(CYAN)http://localhost:8000/docs$(NC) (native — Swagger UI, hot-reload)"
+	@echo ""
+	@echo "  Changes in $(CYAN)frontend/$(NC), $(CYAN)backend/$(NC), $(CYAN)ml-service/$(NC) are reflected immediately."
+	@echo ""
+	@echo "  ml-service logs: $(GREEN)pm2 logs dss-ml-service-dev$(NC)"
+	@echo "  container logs:  $(GREEN)make mac-dev-logs$(NC)"
+	@echo ""
+
+mac-dev-build:
+	@echo "$(CYAN)Building macOS dev images...$(NC)"
+	@$(COMPOSE_MAC_DEV) build
+	@echo "$(GREEN)✓$(NC) macOS dev images built"
+
+mac-dev-down:
+	@echo "Stopping mac-dev stack..."
+	@$(COMPOSE_MAC_DEV) down
+	@pm2 delete dss-ml-service-dev 2>/dev/null || true
+	@echo "$(GREEN)✓$(NC) mac-dev containers removed and PM2 dev process deleted"
+
+mac-dev-logs:
+	@echo "$(CYAN)mac-dev container logs (Ctrl+C to exit)...$(NC)"
+	@echo "$(YELLOW)  Note: for ml-service logs run: pm2 logs dss-ml-service-dev$(NC)"
+	@echo ""
+	@$(COMPOSE_MAC_DEV) logs -f
+
+mac-dev-ps:
+	@echo "$(CYAN)macOS dev status:$(NC)"
+	@echo ""
+	@echo "$(YELLOW)── Docker Containers ──$(NC)"
+	@$(COMPOSE_MAC_DEV) ps
+	@echo ""
+	@echo "$(YELLOW)── PM2 Processes (native ml-service dev) ──$(NC)"
 	@pm2 list 2>/dev/null || echo "  PM2 not running or not installed"
 
 stop:

@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DOST VI Decision Support System — macOS Native Dev Overlay
+#
+# Stacks on top of docker-compose.yml + docker-compose.mac.yml.
+# Adds hot-reload bind mounts and dev server commands to frontend and backend ONLY.
+#
+# ml-service is intentionally NOT overridden here — it runs natively on the
+# Mac host via PM2 with `uvicorn --reload` (see `make mac-dev`).
+#
+# Usage:
+#   make mac-dev
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  frontend:
+    build:
+      target: deps
+    environment:
+      NODE_ENV: development
+    command: npm run dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+
+  backend:
+    build:
+      target: builder
+    environment:
+      NODE_ENV: development
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npm run start:dev"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  db:
+    ports:
+      # Exposed in dev so GUI clients can connect directly:
+      #   Host: localhost  Port: 5432  DB: dost_dss_prod  User: dss_user
+      - "${DB_PORT:-5432}:5432"
