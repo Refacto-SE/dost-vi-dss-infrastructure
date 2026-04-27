@@ -254,7 +254,7 @@ brew install tesseract
 # e) Install Python 3.12 + Poetry and ml-service deps
 brew install python@3.12
 curl -sSL https://install.python-poetry.org | python3.12 -
-cd ml-service && poetry env use python3.12 && poetry install && cd ..
+cd ml-service && poetry env use python3.12 && poetry install --with ml && cd ..
 
 # f) Set your Mac Mini's LAN IP in .env before building:
 #    NEXT_PUBLIC_API_URL=http://192.168.x.x:4000/api/v1
@@ -585,7 +585,7 @@ make mac-restart
 pm2 logs dss-ml-service --err --lines 100
 
 # Verify Poetry dependencies are installed
-cd ml-service && poetry install
+cd ml-service && poetry install --with ml
 
 # Make sure Ollama model is pulled
 ollama list   # should show gemma4:e4b (or your configured model)
@@ -629,7 +629,7 @@ make start-server
 - [ ] PM2 installed: `npm install -g pm2`
 - [ ] Tesseract OCR installed: `brew install tesseract`
 - [ ] Python 3.12 + Poetry installed
-- [ ] ml-service deps installed: `cd ml-service && poetry env use python3.12 && poetry install`
+- [ ] ml-service deps installed: `cd ml-service && poetry env use python3.12 && poetry install --with ml`
 - [ ] `.env` created from `.env.example`, all ⚠️ CHANGE variables updated
 - [ ] `NEXT_PUBLIC_API_URL`, `API_URL`, `CORS_ORIGIN` set to Mac Mini's LAN IP
 - [ ] Docker images built: `make mac-build`
