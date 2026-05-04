@@ -34,6 +34,7 @@ services:
       - "${FRONTEND_PORT:-3000}:3000"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     healthcheck:
       test:
         [
@@ -119,7 +120,7 @@ services:
       DEBUG: ${DEBUG:-False}
       ML_SERVICE_AUTH_KEY: ${ML_SERVICE_AUTH_KEY}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-50}
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-100}
       MODEL_PATH: ${MODEL_PATH:-trained_models/}
       ENABLE_BERT: ${ENABLE_BERT:-True}
       BERT_MODEL_NAME: ${BERT_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}
